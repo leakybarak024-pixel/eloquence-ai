@@ -3,11 +3,11 @@ import type { Db, Queryable } from "./db";
 import { AppError, type Ctx, uuid } from "./http";
 import type { Mailer } from "../infrastructure/email";
 import type { BillingProvider } from "../modules/billing/paystack";
-import { sha256 } from "../modules/identity/crypto";
+import { clerkSession, localUser } from "../modules/identity/clerk";
 
 export type Deps = { config: Config; db: Db; mail: Mailer; billing?: BillingProvider };
 export type Role = "owner" | "admin" | "editor" | "viewer";
-export type User = { id: string; email: string; name: string; verified: boolean; sessionId: string };
+export type User = { id: string; email: string; name: string; verified: boolean; sessionId: string; clerkUserId?: string };
 
 export const COOKIE = "eloquence_session";
 
@@ -19,16 +19,12 @@ export function readCookie(ctx: Ctx, name: string) {
   return undefined;
 }
 
-export async function requireUser({ db }: Deps, ctx: Ctx): Promise<User> {
-  const token = readCookie(ctx, COOKIE);
-  if (token) {
-    const { rows } = await db.query<User>(
-      `SELECT u.id, u.email, u.name, u.email_verified_at IS NOT NULL AS verified, s.id AS "sessionId"
-         FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
-      [sha256(token)],
-    );
-    if (rows[0]) return rows[0];
-  }
+export async function requireUser(deps: Deps, ctx: Ctx): Promise<User> {
+  const session = await clerkSession(deps.config, ctx).catch((e) => {
+    console.error("clerk_auth_failed", e.message);
+    return null;
+  });
+  if (session) return localUser(deps, session.userId, session.sessionId);
   throw new AppError(401, "unauthenticated", "Please sign in");
 }
 

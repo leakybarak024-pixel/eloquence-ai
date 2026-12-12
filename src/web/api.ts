@@ -4,10 +4,19 @@ export class ApiError extends Error {
   }
 }
 
-const headers = { "content-type": "application/json", "x-requested-with": "eloquence" };
+let tokenGetter: () => Promise<string | null> = async () => null;
+export const setTokenGetter = (fn: () => Promise<string | null>) => { tokenGetter = fn; };
+const makeHeaders = async (json = true): Promise<Record<string, string>> => {
+  const token = await tokenGetter();
+  return {
+    "content-type": json ? "application/json" : "application/octet-stream",
+    "x-requested-with": "eloquence",
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+  };
+};
 
 export async function api<T = any>(path: string, method = "GET", data?: unknown): Promise<T> {
-  const response = await fetch("/api/v1" + path, { method, headers, body: method === "GET" ? undefined : JSON.stringify(data ?? {}) }).catch(() => {
+  const response = await fetch("/api/v1" + path, { method, headers: await makeHeaders(), body: method === "GET" ? undefined : JSON.stringify(data ?? {}) }).catch(() => {
     throw new ApiError(0, "offline", "You appear to be offline");
   });
   const json: any = await response.json().catch(() => ({}));
@@ -20,7 +29,7 @@ export async function api<T = any>(path: string, method = "GET", data?: unknown)
 
 /** Reads the newline-delimited JSON stream from the generation endpoint. */
 export async function stream(path: string, data: unknown, signal: AbortSignal, onEvent: (event: any) => void) {
-  const response = await fetch("/api/v1" + path, { method: "POST", headers, body: JSON.stringify(data), signal });
+  const response = await fetch("/api/v1" + path, { method: "POST", headers: await makeHeaders(), body: JSON.stringify(data), signal });
   if (!response.ok || !response.body) {
     const json: any = await response.json().catch(() => ({}));
     throw new ApiError(response.status, json.error?.code ?? "error", json.error?.message ?? "Request failed");
@@ -39,7 +48,7 @@ export async function stream(path: string, data: unknown, signal: AbortSignal, o
 
 export type Workspace = { id: string; name: string; plan: string; role: "owner" | "admin" | "editor" | "viewer" };
 export type Me = {
-  user: { id: string; email: string; name: string; verified: boolean; mfa: boolean };
+  user: { id: string; email: string; name: string; verified: boolean };
   preferences: { tone?: string; audience?: string; english?: string; styleNotes?: string };
   workspaces: Workspace[];
   ai: { configured: boolean };
@@ -49,7 +58,7 @@ export type Me = {
 
 /** Sends a file body as-is (the files endpoint takes raw bytes, not JSON). */
 export async function upload<T = any>(path: string, file: File): Promise<T> {
-  const response = await fetch("/api/v1" + path, { method: "POST", headers: { "content-type": "application/octet-stream", "x-requested-with": "eloquence" }, body: file }).catch(() => {
+  const response = await fetch("/api/v1" + path, { method: "POST", headers: await makeHeaders(false), body: file }).catch(() => {
     throw new ApiError(0, "offline", "You appear to be offline");
   });
   const json: any = await response.json().catch(() => ({}));

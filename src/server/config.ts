@@ -7,6 +7,8 @@ const schema = z.object({
   APP_SECRET: z.string().min(32, "APP_SECRET must be at least 32 characters"),
   DATABASE_URL: z.string().min(1),
   TRUST_PROXY: z.enum(["true", "false"]).default("false"),
+  CLERK_PUBLISHABLE_KEY: z.string().default(""),
+  CLERK_SECRET_KEY: z.string().default(""),
   AI_PROVIDER: z.enum(["anthropic", "openai"]).default("anthropic"),
   AI_API_KEY: z.string().default(""),
   AI_MODEL: z.string().default("claude-sonnet-5-5"),
@@ -55,6 +57,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error("Invalid configuration: " + parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
   }
   const c = parsed.data;
+  if (c.NODE_ENV !== "test" && !(c.CLERK_PUBLISHABLE_KEY.startsWith("pk_") && c.CLERK_SECRET_KEY.startsWith("sk_"))) {
+    throw new Error("Set CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY (see .env.example)");
+  }
   if (c.EMAIL_PROVIDER === "resend" && (!c.RESEND_API_KEY || !c.EMAIL_FROM)) {
     throw new Error("EMAIL_PROVIDER=resend requires RESEND_API_KEY and EMAIL_FROM");
   }

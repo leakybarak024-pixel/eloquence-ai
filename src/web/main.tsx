@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { api, type Me } from "./api";
+import { ClerkProvider, useAuth, useClerk } from "@clerk/clerk-react";
+import { api, setTokenGetter, type Me } from "./api";
 import { Alert, Form } from "./components/ui";
 import { Auth } from "./pages/Auth";
 import { Compose } from "./pages/Compose";
@@ -19,24 +20,30 @@ function App() {
   const [me, setMe] = useState<Me | null>();
   const [error, setError] = useState("");
   const [workspaceId, setWorkspaceId] = useState(stored);
-  const wasSignedIn = useRef(false);
-  if (me) wasSignedIn.current = true;
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const clerk = useClerk();
 
   const refresh = useCallback(() => api<Me>("/me").then(setMe, (e) => (e.status === 401 ? setMe(null) : setError(e.message))), []);
 
+  // Load the local profile once Clerk says the visitor is signed in.
+  useEffect(() => {
+    if (!isLoaded) return;
+    setTokenGetter(() => getToken());
+    if (isSignedIn) { setMe(undefined); void refresh(); } else setMe(null);
+  }, [isLoaded, isSignedIn]);
+
   useEffect(() => {
     const onHash = () => setRoute(parse());
-    // A visitor's first /me call also returns 401: only redirect people who were signed in, so emailed links survive.
-    const onSignOut = () => {
-      setMe(null);
-      if (wasSignedIn.current) location.hash = "#/login";
-      wasSignedIn.current = false;
-    };
+    const onSignOut = () => { void clerk.signOut(); setMe(null); };
     addEventListener("hashchange", onHash);
     addEventListener("signed-out", onSignOut);
-    void refresh();
     return () => { removeEventListener("hashchange", onHash); removeEventListener("signed-out", onSignOut); };
-  }, []);
+  }, [clerk]);
+
+  // After signing in, leave the login screen.
+  useEffect(() => {
+    if (me && (route === "login" || route === "signup" || route === "")) location.hash = "#/documents";
+  }, [me, route]);
 
   const workspace = me?.workspaces.find((w) => w.id === workspaceId) ?? me?.workspaces[0];
   const pick = (id: string) => {
@@ -58,22 +65,9 @@ function App() {
   }, [me]);
 
   if (error) return <main className="auth"><Alert>{error}</Alert></main>;
-  if (me === undefined) return <main className="auth"><p className="muted">Loading…</p></main>;
+  if (!isLoaded || me === undefined) return <main className="auth"><p className="muted">Loading…</p></main>;
 
-  // Emailed links work whether or not you are signed in.
-  if (route === "verify" && param) {
-    return (
-      <main className="auth"><div className="card">
-        <h1>Verify your email</h1>
-        <Form submit="Verify my email" success="Verified. Continue below." onSubmit={async () => { await api("/auth/verify", "POST", { token: param }); await refresh(); }}>{null}</Form>
-        <p><a href="#/documents">Continue</a></p>
-      </div></main>
-    );
-  }
-  if (!me || !workspace || route === "reset") {
-    return <Auth route={["signup", "forgot", "reset"].includes(route) ? route : "login"} token={param}
-      signedIn={async () => { await refresh(); if (route !== "invite") location.hash = "#/documents"; }} />;
-  }
+  if (!me || !workspace) return <Auth route={route === "signup" ? "signup" : "login"} />;
 
   const icons: Record<string, string> = {
     documents: "M6 3h9l5 5v13H6zM14 3v6h6", compose: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4", research: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5",
@@ -101,12 +95,9 @@ function App() {
         {me.admin && nav("admin", "Operator")}
         <div className="spacer" />
         <small className="muted clamp">{me.user.email}</small>
-        <button className="btn" onClick={() => api("/auth/logout", "POST").then(() => window.dispatchEvent(new Event("signed-out")))}>Sign out</button>
+        <button className="btn" onClick={() => void clerk.signOut()}>Sign out</button>
       </nav>
       <div id="content" tabIndex={-1} className="content">
-        {!me.user.verified && (
-          <Alert tone="warn">Verify your email to use AI tools. <button className="btn small" onClick={() => api("/auth/resend-verification", "POST").catch((e) => setError(e.message))}>Resend link</button></Alert>
-        )}
         {route === "invite" && param ? (
           <main className="page"><h1>Workspace invitation</h1>
             <Form submit="Accept invitation" onSubmit={async () => { const r = await api("/invitations/accept", "POST", { token: param }); await refresh(); pick(r.workspaceId); }}>{null}</Form>
@@ -123,4 +114,13 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+async function start() {
+  const root = createRoot(document.getElementById("root")!);
+  const { clerkPublishableKey } = await fetch("/api/v1/public-config").then((r) => r.json());
+  root.render(
+    <ClerkProvider publishableKey={clerkPublishableKey} afterSignOutUrl="/">
+      <App />
+    </ClerkProvider>,
+  );
+}
+void start();

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { AppError, createRouter, type Ctx } from "./http";
 import type { Deps } from "./context";
 import type { Gateway } from "../modules/ai/gateway";
+import { clerkHost } from "../modules/identity/clerk";
 import { identityRoutes } from "../modules/identity/routes";
 import { workspaceRoutes } from "../modules/workspaces/routes";
 import { writingRoutes } from "../modules/writing/routes";
@@ -60,6 +61,22 @@ export function createApp(deps: Deps, gateway: Gateway, webDir: URL) {
     return undefined;
   });
 
+  // Clerk loads its sign-in screens from your Clerk frontend host, so the policy must allow it.
+  const fapi = clerkHost(deps.config.CLERK_PUBLISHABLE_KEY);
+  const csp = [
+    "default-src 'self'",
+    `script-src 'self' https://${fapi} https://challenges.cloudflare.com https://*.protect.clerk.com:*`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https://img.clerk.com",
+    `connect-src 'self' https://${fapi} https://clerk-telemetry.com https://*.clerk-telemetry.com https://*.protect.clerk.com:*`,
+    "worker-src 'self' blob:",
+    "frame-src https://challenges.cloudflare.com https://*.protect.clerk.com",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+  ].join("; ");
+
   const origin = new URL(deps.config.APP_URL).origin;
 
   return createServer(async (req, res) => {
@@ -69,7 +86,7 @@ export function createApp(deps: Deps, gateway: Gateway, webDir: URL) {
     res.setHeader("x-request-id", requestId);
     res.setHeader("x-content-type-options", "nosniff");
     res.setHeader("referrer-policy", "no-referrer");
-    res.setHeader("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader("content-security-policy", csp);
     if (origin.startsWith("https")) res.setHeader("strict-transport-security", "max-age=31536000; includeSubDomains");
     res.on("finish", () => {
       // Path only: no query strings, bodies or cookies in logs.

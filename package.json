@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.9" },
+  "engines": {
+    "node": ">=22.9"
+  },
   "scripts": {
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
     "build": "tsx scripts/build.ts",
@@ -14,6 +16,8 @@
     "test": "npm run build && tsx --env-file-if-exists=.env --test --test-concurrency=1 tests/*.test.ts"
   },
   "dependencies": {
+    "@clerk/backend": "3.39.0",
+    "@clerk/clerk-react": "5.61.12",
     "docx": "9.8.1",
     "dompurify": "3.5.1",
     "marked": "18.0.10",

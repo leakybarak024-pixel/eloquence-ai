@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { UserProfile } from "@clerk/clerk-react";
 import { api, type Me, type Workspace } from "../api";
 import { Alert, Field, Form, useLoad } from "../components/ui";
 import { BillingPanel } from "./Billing";
@@ -9,10 +10,10 @@ export function Settings({ me, workspace, refresh }: { me: Me; workspace: Worksp
     <main className="page">
       <h1>Settings</h1>
       <div className="row wrap" role="tablist">
-        {["Writing", "Security", "Workspace", "Billing", "Data"].map((t) => <button key={t} role="tab" aria-selected={tab === t} className="btn" onClick={() => setTab(t)}>{t}</button>)}
+        {["Writing", "Account", "Workspace", "Billing", "Data"].map((t) => <button key={t} role="tab" aria-selected={tab === t} className="btn" onClick={() => setTab(t)}>{t}</button>)}
       </div>
       {tab === "Writing" && <Writing me={me} refresh={refresh} />}
-      {tab === "Security" && <Security me={me} refresh={refresh} />}
+      {tab === "Account" && <UserProfile routing="virtual" />}
       {tab === "Workspace" && <Team me={me} workspace={workspace} refresh={refresh} />}
       {tab === "Billing" && <BillingPanel workspace={workspace} />}
       {tab === "Data" && <Data />}
@@ -33,45 +34,6 @@ function Writing({ me, refresh }: { me: Me; refresh: () => Promise<unknown> }) {
       </Form>
     </section>
   );
-}
-
-function Security({ me, refresh }: { me: Me; refresh: () => Promise<unknown> }) {
-  const [setup, setSetup] = useState<{ secret: string; uri: string }>();
-  const [codes, setCodes] = useState<string[]>();
-  const sessions = useLoad<{ sessions: { id: string; userAgent: string; createdAt: string; current: boolean }[] }>(() => api("/sessions"), []);
-  return <>
-    <section className="card narrow">
-      <h2>Two-factor authentication</h2>
-      {codes && <Alert tone="warn"><strong>Save these recovery codes now. They are shown once.</strong><pre>{codes.join("\n")}</pre></Alert>}
-      {me.user.mfa ? (
-        <Form danger submit="Turn off" onSubmit={async (v) => { await api("/mfa/disable", "POST", v); setCodes(undefined); await refresh(); }}>
-          <p>Two-factor is on.</p>
-          <Field label="Password"><input name="password" type="password" required autoComplete="current-password" /></Field>
-        </Form>
-      ) : setup ? (
-        <Form submit="Confirm code" onSubmit={async (v) => { setCodes((await api("/mfa/enable", "POST", v)).recoveryCodes); setSetup(undefined); await refresh(); }}>
-          <p>Add this key to your authenticator app, then enter the 6-digit code.</p>
-          <code className="secret">{setup.secret}</code>
-          <p><a href={setup.uri}>Open in authenticator app</a></p>
-          <Field label="Code"><input name="code" inputMode="numeric" required autoComplete="one-time-code" /></Field>
-        </Form>
-      ) : (
-        <Form submit="Set up" onSubmit={async (v) => setSetup(await api("/mfa/setup", "POST", v))}>
-          <Field label="Password"><input name="password" type="password" required autoComplete="current-password" /></Field>
-        </Form>
-      )}
-    </section>
-    <section className="card narrow">
-      <h2>Signed-in sessions</h2>
-      <Alert>{sessions.error}</Alert>
-      {sessions.data?.sessions.map((s) => (
-        <div className="row between" key={s.id}>
-          <div><div className="clamp">{s.userAgent || "Unknown device"}</div><small className="muted">{new Date(s.createdAt).toLocaleString()}{s.current && " · this session"}</small></div>
-          {!s.current && <button className="btn small" onClick={() => api(`/sessions/${s.id}`, "DELETE").then(sessions.reload)}>Revoke</button>}
-        </div>
-      ))}
-    </section>
-  </>;
 }
 
 function Team({ me, workspace, refresh }: { me: Me; workspace: Workspace; refresh: () => Promise<unknown> }) {
@@ -134,11 +96,20 @@ function Team({ me, workspace, refresh }: { me: Me; workspace: Workspace; refres
 }
 
 function Data() {
+  const download = async () => {
+    const data = await api("/account/export");
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "eloquence-export.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
   return <>
     <section className="card narrow">
       <h2>Export your data</h2>
       <p>Your profile and the documents and versions you created, as JSON.</p>
-      <a className="btn" href="/api/v1/account/export">Download</a>
+      <button className="btn" onClick={() => void download()}>Download</button>
     </section>
     <section className="card narrow">
       <h2>Delete account</h2>
@@ -148,7 +119,7 @@ function Data() {
         await api("/account/delete", "POST", v);
         window.dispatchEvent(new Event("signed-out"));
       }}>
-        <Field label="Password"><input name="password" type="password" required autoComplete="current-password" /></Field>
+        <Field label="Type DELETE to confirm"><input name="confirm" required autoComplete="off" /></Field>
       </Form>
     </section>
   </>;
