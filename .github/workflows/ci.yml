@@ -1,0 +1,28 @@
+name: ci
+on: [push, pull_request]
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: eloquence_test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    env:
+      TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@localhost:5432/eloquence_test
+      TEST_DATABASE_URL: postgres://eloquence_app:ci-password@localhost:5432/eloquence_test
+      DATABASE_WORKER_URL: postgres://eloquence_worker:ci-password@localhost:5432/eloquence_test
+      DATABASE_BILLING_URL: postgres://eloquence_billing:ci-password@localhost:5432/eloquence_test
+      APP_SECRET: ci-secret-ci-secret-ci-secret-ci-secret-12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - run: npm audit --audit-level=high

@@ -1,0 +1,13 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "install", "type": "shell", "command": "npm ci", "problemMatcher": [] },
+    { "label": "database: start", "type": "shell", "command": "docker compose up -d", "problemMatcher": [] },
+    { "label": "database: migrate", "type": "shell", "command": "npm run db:migrate", "problemMatcher": [] },
+    { "label": "web", "type": "shell", "command": "npm run dev", "isBackground": true, "problemMatcher": [], "presentation": { "panel": "dedicated" } },
+    { "label": "worker", "type": "shell", "command": "npm run worker", "isBackground": true, "problemMatcher": [], "presentation": { "panel": "dedicated" } },
+    { "label": "run app (web + worker)", "dependsOn": ["web", "worker"], "problemMatcher": [] },
+    { "label": "typecheck", "type": "shell", "command": "npm run typecheck", "problemMatcher": "$tsc" },
+    { "label": "test", "type": "shell", "command": "npm test", "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] }
+  ]
+}

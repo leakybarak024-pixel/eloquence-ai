@@ -1,0 +1,17 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: eloquence
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+      retries: 20
+  clamav:            # optional malware scanner for uploads; set CLAMD_HOST=localhost
+    image: clamav/clamav:stable
+    ports: ["127.0.0.1:3310:3310"]
+volumes:
+  pgdata:
