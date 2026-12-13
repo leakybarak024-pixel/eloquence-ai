@@ -57,9 +57,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error("Invalid configuration: " + parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
   }
   const c = parsed.data;
-  if (c.NODE_ENV !== "test" && !(c.CLERK_PUBLISHABLE_KEY.startsWith("pk_") && c.CLERK_SECRET_KEY.startsWith("sk_"))) {
-    throw new Error("Set CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY (see .env.example)");
-  }
   if (c.EMAIL_PROVIDER === "resend" && (!c.RESEND_API_KEY || !c.EMAIL_FROM)) {
     throw new Error("EMAIL_PROVIDER=resend requires RESEND_API_KEY and EMAIL_FROM");
   }
@@ -72,6 +69,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (c.STORAGE_DRIVER === "local") console.warn(JSON.stringify({ level: "warn", msg: "STORAGE_DRIVER=local: web and worker must share one volume; use s3 for production" }));
     if (c.EMAIL_PROVIDER === "console") throw new Error("Production requires a real email provider");
     if (!c.APP_URL.startsWith("https://")) throw new Error("Production APP_URL must use https");
+  }
+  // Last, so the other checks keep their order. Tests (NODE_ENV=test) run without Clerk keys.
+  if (c.NODE_ENV !== "test" && !(c.CLERK_PUBLISHABLE_KEY.startsWith("pk_") && c.CLERK_SECRET_KEY.startsWith("sk_"))) {
+    throw new Error("Set CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY (see .env.example)");
   }
   return c;
 }

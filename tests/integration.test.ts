@@ -1,23 +1,19 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { adminUrl, appUrl, client, fakeProvider, resetDatabase, startApp } from "./helpers";
-import { totpCode } from "../src/modules/identity/crypto";
+import { adminUrl, appUrl, client, fakeProvider, resetDatabase, startApp, testUser } from "./helpers";
 
 describe("API and database", { skip: !adminUrl && "set TEST_DATABASE_ADMIN_URL and TEST_DATABASE_URL" }, () => {
   let provider: Awaited<ReturnType<typeof fakeProvider>>;
   let app: Awaited<ReturnType<typeof startApp>>;
-  const password = "a-long-test-password";
 
   const linkToken = (to: string, page: string) =>
     [...app.outbox].reverse().find((m) => m.to === to && m.text.includes(`/#/${page}/`))!.text.match(new RegExp(`/#/${page}/([\\w-]+)`))![1]!;
 
-  async function account(email: string, verify = true) {
-    const call = client(app.base);
-    assert.equal((await call("POST", "/auth/signup", { name: email.split("@")[0], email, password })).status, 200);
-    if (verify) assert.equal((await call("POST", "/auth/verify", { token: linkToken(email, "verify") })).status, 200);
-    assert.equal((await call("POST", "/auth/login", { email, password })).status, 200);
-    const me = (await call("GET", "/me")).body;
-    return { call, email, id: me.user.id as string, ws: me.workspaces[0].id as string };
+  // Clerk owns sign-up and verification; tests create the already-signed-in local user directly.
+  async function account(email: string, verified = true) {
+    const u = await testUser(app, email, email.split("@")[0], verified);
+    const me = (await u.call("GET", "/me")).body;
+    return { call: u.call, email, id: u.id, ws: me.workspaces[0].id as string };
   }
   type Account = Awaited<ReturnType<typeof account>>;
   let alice: Account, bob: Account, docId: string;
@@ -36,11 +32,6 @@ describe("API and database", { skip: !adminUrl && "set TEST_DATABASE_ADMIN_URL a
     assert.equal((await alice.call("POST", "/workspaces", { name: "x" }, { origin: "https://evil.example" })).status, 403);
     assert.equal((await alice.call("POST", "/workspaces", { name: "x" }, { "x-requested-with": "" })).status, 403);
     assert.equal((await alice.call("POST", `/workspaces/${alice.ws}/documents`, { title: 5 })).status, 422);
-  });
-
-  test("signup does not reveal existing accounts", async () => {
-    const res = await client(app.base)("POST", "/auth/signup", { name: "x", email: alice.email, password });
-    assert.deepEqual([res.status, res.body], [200, { ok: true }]);
   });
 
   test("documents save, version, detect conflicts, restore and export", async () => {
@@ -143,45 +134,22 @@ describe("API and database", { skip: !adminUrl && "set TEST_DATABASE_ADMIN_URL a
     assert.equal((await bob.call("POST", `${base}/documents`, {})).status, 403);
     assert.equal((await bob.call("GET", `${base}/audit`)).status, 403);
     assert.equal((await bob.call("PATCH", `${base}/members/${alice.id}`, { role: "viewer" })).status, 403);
-    assert.equal((await alice.call("POST", "/account/delete", { password })).status, 409);
-  });
-
-  test("two-factor blocks replay, and recovery codes work once", async () => {
-    const dan = await account("dan@example.test");
-    const { secret } = (await dan.call("POST", "/mfa/setup", { password })).body;
-    const now = () => totpCode(secret, Math.floor(Date.now() / 30_000));
-    const { recoveryCodes } = (await dan.call("POST", "/mfa/enable", { code: now() })).body;
-    const login = (code?: string) => client(app.base)("POST", "/auth/login", { email: dan.email, password, code });
-    assert.equal((await login()).body.error.code, "mfa_required");
-    const code = now();
-    assert.equal((await login(code)).status, 200);
-    assert.equal((await login(code)).status, 401);
-    assert.equal((await login(recoveryCodes[0])).status, 200);
-    assert.equal((await login(recoveryCodes[0])).status, 401);
-  });
-
-  test("password reset is single-use and ends existing sessions", async () => {
-    const erin = await account("erin@example.test");
-    await client(app.base)("POST", "/auth/forgot", { email: erin.email });
-    await new Promise((r) => setTimeout(r, 200));
-    const token = linkToken(erin.email, "reset");
-    assert.equal((await client(app.base)("POST", "/auth/reset", { token, password: "another-long-password" })).status, 200);
-    assert.equal((await client(app.base)("POST", "/auth/reset", { token, password: "another-long-password" })).status, 400);
-    assert.equal((await erin.call("GET", "/me")).status, 401);
+    assert.equal((await alice.call("POST", "/account/delete", { confirm: "DELETE" })).status, 409);
   });
 
   test("export then deletion removes the account and its private workspace", async () => {
     const fay = await account("fay@example.test");
     await fay.call("POST", `/workspaces/${fay.ws}/documents`, { title: "Mine" });
     assert.equal((await fay.call("GET", "/account/export")).body.workspaces[0].documents[0].title, "Mine");
-    assert.equal((await fay.call("POST", "/account/delete", { password: "wrong" })).status, 403);
-    assert.equal((await fay.call("POST", "/account/delete", { password })).status, 200);
-    assert.equal((await client(app.base)("POST", "/auth/login", { email: fay.email, password })).status, 401);
+    assert.equal((await fay.call("POST", "/account/delete", { confirm: "nope" })).status, 422);
+    assert.equal((await fay.call("POST", "/account/delete", { confirm: "DELETE" })).status, 200);
+    assert.equal((await app.db.query("SELECT count(*)::int AS n FROM users WHERE id = $1", [fay.id])).rows[0]!.n, 0);
   });
 
-  test("repeated sign-in failures are rate limited", async () => {
+  test("repeated exports are rate limited", async () => {
+    const gus = await account("gus@example.test");
     let status = 0;
-    for (let i = 0; i < 10; i++) status = (await client(app.base)("POST", "/auth/login", { email: "nobody@example.test", password: "x" })).status;
+    for (let i = 0; i < 6; i++) status = (await gus.call("GET", "/account/export")).status;
     assert.equal(status, 429);
   });
 });

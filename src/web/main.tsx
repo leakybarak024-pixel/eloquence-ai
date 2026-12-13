@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ClerkProvider, useAuth, useClerk } from "@clerk/clerk-react";
 import { api, setTokenGetter, type Me } from "./api";
@@ -15,17 +15,20 @@ import { Admin } from "./pages/Admin";
 const parse = () => location.hash.replace(/^#\/?/, "").split("/");
 const stored = () => { try { return localStorage.getItem("workspace") ?? ""; } catch { return ""; } };
 
-function App() {
+type AuthState = { isLoaded: boolean; isSignedIn: boolean; getToken: () => Promise<string | null>; signOut: () => Promise<unknown> };
+
+function App({ auth }: { auth: AuthState }) {
   const [[route = "", param], setRoute] = useState(parse);
   const [me, setMe] = useState<Me | null>();
   const [error, setError] = useState("");
   const [workspaceId, setWorkspaceId] = useState(stored);
-  const { isLoaded, isSignedIn, getToken } = useAuth();
-  const clerk = useClerk();
+  const { isLoaded, isSignedIn, getToken } = auth;
+  const signOutRef = useRef(auth.signOut);
+  signOutRef.current = auth.signOut;
 
   const refresh = useCallback(() => api<Me>("/me").then(setMe, (e) => (e.status === 401 ? setMe(null) : setError(e.message))), []);
 
-  // Load the local profile once Clerk says the visitor is signed in.
+  // Load the local profile once the visitor is signed in.
   useEffect(() => {
     if (!isLoaded) return;
     setTokenGetter(() => getToken());
@@ -34,11 +37,11 @@ function App() {
 
   useEffect(() => {
     const onHash = () => setRoute(parse());
-    const onSignOut = () => { void clerk.signOut(); setMe(null); };
+    const onSignOut = () => { void signOutRef.current(); setMe(null); };
     addEventListener("hashchange", onHash);
     addEventListener("signed-out", onSignOut);
     return () => { removeEventListener("hashchange", onHash); removeEventListener("signed-out", onSignOut); };
-  }, [clerk]);
+  }, []);
 
   // After signing in, leave the login screen.
   useEffect(() => {
@@ -95,7 +98,7 @@ function App() {
         {me.admin && nav("admin", "Operator")}
         <div className="spacer" />
         <small className="muted clamp">{me.user.email}</small>
-        <button className="btn" onClick={() => void clerk.signOut()}>Sign out</button>
+        <button className="btn" onClick={() => void auth.signOut()}>Sign out</button>
       </nav>
       <div id="content" tabIndex={-1} className="content">
         {route === "invite" && param ? (
@@ -114,13 +117,26 @@ function App() {
   );
 }
 
+function ClerkApp() {
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const clerk = useClerk();
+  return <App auth={{ isLoaded, isSignedIn: Boolean(isSignedIn), getToken: () => getToken(), signOut: () => clerk.signOut() }} />;
+}
+
+// Used only when the server reports no Clerk key, which a real server never does (its config requires one).
+const testAuth: AuthState = { isLoaded: true, isSignedIn: true, getToken: async () => null, signOut: async () => {} };
+
 async function start() {
   const root = createRoot(document.getElementById("root")!);
   const { clerkPublishableKey } = await fetch("/api/v1/public-config").then((r) => r.json());
   root.render(
-    <ClerkProvider publishableKey={clerkPublishableKey} afterSignOutUrl="/">
-      <App />
-    </ClerkProvider>,
+    clerkPublishableKey ? (
+      <ClerkProvider publishableKey={clerkPublishableKey} afterSignOutUrl="/">
+        <ClerkApp />
+      </ClerkProvider>
+    ) : (
+      <App auth={testAuth} />
+    ),
   );
 }
 void start();

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import pg from "pg";
-import { adminUrl, client, fakeProvider, resetDatabase, startApp } from "./helpers";
+import { adminUrl, fakeProvider, resetDatabase, startApp, testUser } from "./helpers";
 import { createDb } from "../src/server/db";
 import { claim, enqueue, fail, releaseStaleReservations, type Job } from "../src/workers/jobs";
 import { reconcileWorkspace } from "../src/modules/billing/handlers";
@@ -14,16 +14,11 @@ describe("files, jobs, billing and admin", { skip: !adminUrl && "set TEST_DATABA
   let app: Awaited<ReturnType<typeof startApp>>;
   let owner: pg.Client;
   let ownerDb: ReturnType<typeof createDb>;
-  const password = "a-long-test-password";
 
-  const token = (to: string) => [...app.outbox].reverse().find((m) => m.to === to && m.text.includes("/#/verify/"))!.text.match(/\/#\/verify\/([\w-]+)/)![1]!;
   async function account(email: string) {
-    const call = client(app.base);
-    await call("POST", "/auth/signup", { name: email.split("@")[0], email, password });
-    await call("POST", "/auth/verify", { token: token(email) });
-    await call("POST", "/auth/login", { email, password });
-    const me = (await call("GET", "/me")).body;
-    return { call, id: me.user.id as string, ws: me.workspaces[0].id as string };
+    const u = await testUser(app, email);
+    const me = (await u.call("GET", "/me")).body;
+    return { call: u.call, clerkId: u.clerkId, id: u.id, ws: me.workspaces[0].id as string };
   }
   let alice: Awaited<ReturnType<typeof account>>, bob: Awaited<ReturnType<typeof account>>;
 
@@ -52,11 +47,8 @@ describe("files, jobs, billing and admin", { skip: !adminUrl && "set TEST_DATABA
   });
 
   test("uploads must match their declared type and are quarantined", async () => {
-    // The helper client keeps its cookie privately, so sign in again to read it for raw-body requests.
-    const raw = await fetch(`${app.base}/api/v1/auth/login`, { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "eloquence" }, body: JSON.stringify({ email: "alice@example.test", password }) });
-    const cookie = raw.headers.get("set-cookie")!.split(";")[0]!;
     const send = (name: string, data: Buffer, type = "application/octet-stream") =>
-      fetch(`${app.base}/api/v1/workspaces/${alice.ws}/files?name=${encodeURIComponent(name)}`, { method: "POST", body: new Uint8Array(data), headers: { "content-type": type, "x-requested-with": "eloquence", cookie } });
+      fetch(`${app.base}/api/v1/workspaces/${alice.ws}/files?name=${encodeURIComponent(name)}`, { method: "POST", body: new Uint8Array(data), headers: { "content-type": type, "x-requested-with": "eloquence", "x-test-user": alice.clerkId } });
     assert.equal((await send("notes.txt", Buffer.from("MZ\u0090\u0000 executable"))).status, 415);
     assert.equal((await send("a.pdf", Buffer.from("just text"))).status, 415);
     assert.equal((await send("a.txt", Buffer.from("hello world"), "application/json")).status, 415);

@@ -5,6 +5,7 @@ import pg from "pg";
 import { loadConfig } from "../src/server/config";
 import { createDb } from "../src/server/db";
 import { createApp } from "../src/server/app";
+import type { Ctx } from "../src/server/http";
 import { createGateway } from "../src/modules/ai/gateway";
 
 export const adminUrl = process.env.TEST_DATABASE_ADMIN_URL ?? "";
@@ -44,6 +45,12 @@ export async function fakeProvider() {
   return { state, url: `http://127.0.0.1:${await listen(server)}`, close: () => server.close() };
 }
 
+/** Stands in for Clerk: the "x-test-user" header carries the Clerk user id. Never used outside tests. */
+const authenticate = async (ctx: Ctx) => {
+  const id = ctx.req.headers["x-test-user"];
+  return typeof id === "string" && id ? { userId: id, sessionId: "test-session" } : null;
+};
+
 export async function startApp(providerUrl: string, port = 0, env: Record<string, string> = {}) {
   const probe = createServer();
   if (!port) {
@@ -56,7 +63,7 @@ export async function startApp(providerUrl: string, port = 0, env: Record<string
   });
   const db = createDb(config.DATABASE_URL);
   const outbox: { to: string; text: string }[] = [];
-  const app = createApp({ config, db, mail: async (m) => void outbox.push(m) }, createGateway(config), new URL("../dist/web/", import.meta.url));
+  const app = createApp({ config, db, mail: async (m) => void outbox.push(m), authenticate }, createGateway(config), new URL("../dist/web/", import.meta.url));
   await new Promise<void>((r) => app.listen(port, "127.0.0.1", r));
   return {
     base: config.APP_URL, db, outbox,
@@ -64,16 +71,27 @@ export async function startApp(providerUrl: string, port = 0, env: Record<string
   };
 }
 
-export function client(base: string) {
-  let cookie = "";
+/** Creates a signed-in test user (as Clerk plus first sign-in would) and returns a client acting as them. */
+export async function testUser(app: Awaited<ReturnType<typeof startApp>>, email: string, name = "Test User", verified = true) {
+  const clerkId = "user_" + email.replace(/[^a-z0-9]/gi, "_");
+  await app.db.query(
+    "INSERT INTO users (email, name, clerk_user_id, email_verified_at) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+    [email, name, clerkId, verified ? new Date() : null],
+  );
+  const { rows } = await app.db.query<{ id: string }>("SELECT id FROM users WHERE clerk_user_id = $1", [clerkId]);
+  const id = rows[0]!.id;
+  const has = await app.db.tx({ userId: id }, (q) => q.query("SELECT 1 FROM workspace_memberships WHERE user_id = $1", [id]));
+  if (!has.rows[0]) await app.db.tx({ userId: id }, (q) => q.query("SELECT create_workspace($1)", [`${name}'s workspace`.slice(0, 80)]));
+  return { id, clerkId, call: client(app.base, clerkId) };
+}
+
+export function client(base: string, clerkId = "") {
   return async function call(method: string, path: string, data?: unknown, extra: Record<string, string> = {}) {
     const response = await fetch(base + "/api/v1" + path, {
       method,
-      headers: { "content-type": "application/json", "x-requested-with": "eloquence", cookie, ...extra },
+      headers: { "content-type": "application/json", "x-requested-with": "eloquence", ...(clerkId ? { "x-test-user": clerkId } : {}), ...extra },
       body: method === "GET" ? undefined : JSON.stringify(data ?? {}),
     });
-    const set = response.headers.get("set-cookie");
-    if (set) cookie = set.split(";")[0]!;
     const text = await response.text();
     let body: any = text;
     if (response.headers.get("content-type")?.includes("application/json")) body = JSON.parse(text);

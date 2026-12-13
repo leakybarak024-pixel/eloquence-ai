@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, test } from "node:test";
 import pg from "pg";
-import { adminUrl, client, fakeProvider, resetDatabase, startApp } from "./helpers";
+import { adminUrl, fakeProvider, resetDatabase, startApp, testUser } from "./helpers";
 import { createDb } from "../src/server/db";
 import { loadConfig } from "../src/server/config";
 import { claim } from "../src/workers/jobs";
@@ -79,7 +79,6 @@ describe("embeddings, outbox, metrics", { skip: !adminUrl && "set TEST_DATABASE_
   let app: Awaited<ReturnType<typeof startApp>>;
   let owner: pg.Client; let workerDb: ReturnType<typeof createDb>;
   let env: Record<string, string>;
-  const password = "a-long-test-password";
   // Two-topic fake: anything about ending a contract points one way, everything else the other. No keyword overlap needed.
   const vec = (t: string) => (/notice|ended|end the|terminate|thirty/i.test(t) ? [1, 0.05] : [0.05, 1]);
 
@@ -100,16 +99,12 @@ describe("embeddings, outbox, metrics", { skip: !adminUrl && "set TEST_DATABASE_
   after(async () => { await workerDb?.close(); await owner?.end(); await app?.close(); provider?.close(); embedServer?.close(); });
 
   test("a paraphrased question finds the passage by meaning, and tenant filtering still applies", async () => {
-    const call = client(app.base);
-    await call("POST", "/auth/signup", { name: "Ann", email: "ann@example.test", password });
-    const tok = [...app.outbox].reverse().find((m) => m.to === "ann@example.test")!.text.match(/\/#\/verify\/([\w-]+)/)![1];
-    await call("POST", "/auth/verify", { token: tok }); await call("POST", "/auth/login", { email: "ann@example.test", password });
+    const ann = await testUser(app, "ann@example.test", "Ann");
+    const call = ann.call;
     const me = (await call("GET", "/me")).body;
     assert.equal(me.features.semanticSearch, true); assert.equal(me.features.billing, false); assert.equal(me.admin, false);
     const ws = me.workspaces[0].id;
-    const login = await fetch(`${app.base}/api/v1/auth/login`, { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "eloquence" }, body: JSON.stringify({ email: "ann@example.test", password }) });
-    const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
-    const up = await fetch(`${app.base}/api/v1/workspaces/${ws}/files?name=terms.txt`, { method: "POST", headers: { "content-type": "application/octet-stream", "x-requested-with": "eloquence", cookie }, body: new Uint8Array(Buffer.from("The notice period is thirty days.\n\nPayment is due on the first of each month.")) });
+    const up = await fetch(`${app.base}/api/v1/workspaces/${ws}/files?name=terms.txt`, { method: "POST", headers: { "content-type": "application/octet-stream", "x-requested-with": "eloquence", "x-test-user": ann.clerkId }, body: new Uint8Array(Buffer.from("The notice period is thirty days.\n\nPayment is due on the first of each month.")) });
     assert.equal(up.status, 200);
     const job = await claim(workerDb, "test-worker");
     assert.equal(job?.kind, "document.ingest");
@@ -122,11 +117,8 @@ describe("embeddings, outbox, metrics", { skip: !adminUrl && "set TEST_DATABASE_
     assert.ok(found.body.results.some((r: any) => /thirty days/.test(r.text)), "semantic hit expected");
     assert.equal(found.body.semantic, true);
     // Someone else's workspace id returns nothing, even though the vector is a perfect match.
-    const other = client(app.base);
-    await other("POST", "/auth/signup", { name: "Bo", email: "bo@example.test", password });
-    const t2 = [...app.outbox].reverse().find((m) => m.to === "bo@example.test")!.text.match(/\/#\/verify\/([\w-]+)/)![1];
-    await other("POST", "/auth/verify", { token: t2 }); await other("POST", "/auth/login", { email: "bo@example.test", password });
-    assert.equal((await other("POST", `/workspaces/${ws}/knowledge/search`, { question: "How soon can the agreement be ended?" })).status, 404);
+    const bo = await testUser(app, "bo@example.test", "Bo");
+    assert.equal((await bo.call("POST", `/workspaces/${ws}/knowledge/search`, { question: "How soon can the agreement be ended?" })).status, 404);
   });
 
   test("outbox events are written with the change and delivered once, signed", async () => {

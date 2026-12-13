@@ -9,7 +9,8 @@ export const clerk = (config: Config) =>
 
 /** The publishable key encodes the Clerk frontend host, which the CSP must allow. */
 export function clerkHost(publishableKey: string) {
-  return Buffer.from(publishableKey.split("_")[2] ?? "", "base64").toString("utf8").replace(/\$$/, "");
+  const host = Buffer.from(publishableKey.split("_")[2] ?? "", "base64").toString("utf8").replace(/\$$/, "");
+  return host || "localhost";
 }
 
 /** Verifies the Clerk session token sent as "Authorization: Bearer ...". Returns null when not signed in. */

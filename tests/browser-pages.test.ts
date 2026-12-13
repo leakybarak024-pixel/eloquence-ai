@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import pg from "pg";
 import { chromium } from "playwright";
-import { adminUrl, client, fakeProvider, resetDatabase, startApp } from "./helpers";
+import { adminUrl, fakeProvider, resetDatabase, startApp, testUser } from "./helpers";
 import { createDb } from "../src/server/db";
 import { loadConfig } from "../src/server/config";
 import { claim } from "../src/workers/jobs";
@@ -22,13 +22,11 @@ test("browser: research, knowledge, billing and operator screens", { skip: !admi
   page.on("console", (m) => m.type() === "error" && !/40[14]|404/.test(m.text()) && errors.push(m.text()));
   const shot = async (n: string) => process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
   try {
-    const email = "pages@example.test", password = "a-long-test-password";
-    const call = client(app.base);
-    await call("POST", "/auth/signup", { name: "Page Tester", email, password });
-    await call("POST", "/auth/verify", { token: app.outbox[0]!.text.match(/verify\/([\w-]+)/)![1] });
-    await page.goto(app.base + "/#/login");
-    await page.getByLabel("Email").fill(email); await page.getByLabel("Password").fill(password);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    const email = "pages@example.test";
+    // Clerk's sign-in screens need a real Clerk instance, so the browser acts as an already signed-in test user.
+    const user = await testUser(app, email, "Page Tester");
+    await page.setExtraHTTPHeaders({ "x-test-user": user.clerkId });
+    await page.goto(app.base + "/#/documents");
     await page.getByText("A blank page").waitFor();
 
     // Research is honestly off when no search provider exists.

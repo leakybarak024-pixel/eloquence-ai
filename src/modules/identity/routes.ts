@@ -87,7 +87,9 @@ export function identityRoutes(router: Router, deps: Deps) {
     if (!deleted.rows[0]!.ok) {
       throw new AppError(409, "sole_owner", "Make another member an owner of your shared workspace first");
     }
-    if (user.clerkUserId) await clerk(config).users.deleteUser(user.clerkUserId).catch((e) => console.error("clerk_delete_failed", e.message));
+    if (user.clerkUserId && config.CLERK_SECRET_KEY) {
+      await clerk(config).users.deleteUser(user.clerkUserId).catch((e) => console.error("clerk_delete_failed", e.message));
+    }
     return { ok: true };
   });
 }

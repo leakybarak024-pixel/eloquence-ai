@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright";
-import { adminUrl, fakeProvider, resetDatabase, startApp } from "./helpers";
+import { adminUrl, fakeProvider, resetDatabase, startApp, testUser } from "./helpers";
 
-test("browser journey: sign up, verify, write, use AI, review, reload", { skip: !adminUrl && "set TEST_DATABASE_ADMIN_URL", timeout: 90_000 }, async () => {
+test("browser journey: write, use AI, review, reload", { skip: !adminUrl && "set TEST_DATABASE_ADMIN_URL", timeout: 90_000 }, async () => {
   await resetDatabase();
   const provider = await fakeProvider();
   const app = await startApp(provider.url);
@@ -14,21 +14,10 @@ test("browser journey: sign up, verify, write, use AI, review, reload", { skip: 
   page.on("console", (m) => m.type() === "error" && !m.text().includes("401") && errors.push(m.text()));
   const shot = async (name: string) => process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }));
   try {
-    const email = "writer@example.test", password = "a-long-test-password";
-    await page.goto(app.base + "/#/signup");
-    await page.getByLabel("Name").fill("Test Writer");
-    await page.getByLabel("Email").fill(email);
-    await page.getByLabel(/Password/).fill(password);
-    await page.getByRole("button", { name: "Create account" }).click();
-    await page.getByText("Check your email").waitFor();
-    const token = app.outbox[0]!.text.match(/verify\/([\w-]+)/)![1];
-    await page.goto(`${app.base}/#/verify/${token}`);
-    await page.getByRole("button", { name: "Verify my email" }).click();
-    await page.getByText("Verified.").waitFor();
-    await page.goto(app.base + "/#/login");
-    await page.getByLabel("Email").fill(email);
-    await page.getByLabel("Password").fill(password);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    // Clerk's sign-in screens need a real Clerk instance, so the browser acts as an already signed-in test user.
+    const user = await testUser(app, "writer@example.test", "Test Writer");
+    await page.setExtraHTTPHeaders({ "x-test-user": user.clerkId });
+    await page.goto(app.base + "/#/documents");
     await page.getByText("A blank page").waitFor();
     await shot("empty");
 
