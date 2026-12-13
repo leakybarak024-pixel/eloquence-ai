@@ -7,6 +7,8 @@ export async function createDocument(workspaceId: string, title = "Untitled", co
   location.hash = `#/documents/${doc.id}`;
 }
 
+type SharedDoc = { id: string; title: string; preview: string; updatedAt: string; role: "viewer" | "editor"; owner: string | null };
+
 export function Documents({ workspace }: { workspace: Workspace }) {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -14,6 +16,9 @@ export function Documents({ workspace }: { workspace: Workspace }) {
   const base = `/workspaces/${workspace.id}/documents`;
   const list = useLoad<{ documents: { id: string; title: string; preview: string; updatedAt: string }[]; hasMore: boolean }>(
     () => api(`${base}?q=${encodeURIComponent(search)}&offset=${offset}`), [search, offset]);
+  const shared = useLoad<{ documents: SharedDoc[] }>(() => api("/shared"), []);
+  const needle = search.trim().toLowerCase();
+  const sharedDocs = (shared.data?.documents ?? []).filter((d) => !needle || d.title.toLowerCase().includes(needle) || d.preview.toLowerCase().includes(needle));
   const canEdit = workspace.role !== "viewer";
   const attempt = (work: Promise<unknown>) => work.catch((e) => setError(e.message));
 
@@ -35,6 +40,7 @@ export function Documents({ workspace }: { workspace: Workspace }) {
       </header>
       <input type="search" aria-label="Search documents" placeholder="Search titles and text" value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} />
       <Alert>{error || list.error}</Alert>
+      {sharedDocs.length > 0 && <h2>My documents</h2>}
       {!list.data ? <p className="muted">Loading…</p> : list.data.documents.length === 0 ? (
         <div className="empty">
           <h2>{search ? "No matches" : "A blank page, ready when you are"}</h2>
@@ -55,6 +61,29 @@ export function Documents({ workspace }: { workspace: Workspace }) {
             </li>
           ))}
         </ul>
+      )}
+      {sharedDocs.length > 0 && (
+        <>
+          <h2>Shared with me</h2>
+          <ul className="grid">
+            {sharedDocs.map((d) => (
+              <li key={d.id} className="card">
+                <a href={`#/shared/${d.id}`}><strong>{d.title}</strong></a>
+                <p className="muted clamp">{d.preview || "Empty"}</p>
+                <div className="row between">
+                  <span className="share-badge">{d.role === "editor" ? "Can edit" : "Can view"}</span>
+                  <small className="muted clamp1">{d.owner ? `from ${d.owner}` : ""}</small>
+                </div>
+                <div className="row between">
+                  <small className="muted">{new Date(d.updatedAt).toLocaleDateString()}</small>
+                  <button className="btn small" aria-label={`Remove ${d.title} from my list`} onClick={() => {
+                    if (confirm(`Remove "${d.title}" from your shared documents? You will lose access.`)) void attempt(api(`/shared/${d.id}`, "DELETE").then(shared.reload));
+                  }}>Remove</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <div className="row">
         {offset > 0 && <button className="btn" onClick={() => setOffset(offset - 50)}>Previous</button>}

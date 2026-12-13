@@ -13,6 +13,7 @@ import { Settings } from "./pages/Settings";
 import { Research } from "./pages/Research";
 import { Knowledge } from "./pages/Knowledge";
 import { Admin } from "./pages/Admin";
+import { SharedJoin } from "./pages/SharedJoin";
 
 const parse = () => location.hash.replace(/^#\/?/, "").split("/");
 const stored = () => {
@@ -28,7 +29,7 @@ type AuthState = {
 };
 
 function App({ auth }: { auth: AuthState }) {
-  const [[route = "", param], setRoute] = useState(parse);
+  const [[route = "", param, extra], setRoute] = useState(parse);
   const [me, setMe] = useState<Me | null>();
   const [error, setError] = useState("");
   const [workspaceId, setWorkspaceId] = useState(stored);
@@ -192,6 +193,10 @@ function App({ auth }: { auth: AuthState }) {
               pick(result.workspaceId);
             }}>{null}</Form>
           </main>
+        ) : route === "shared" && param === "join" && extra ? (
+          <SharedJoin key={extra} token={extra} />
+        ) : route === "shared" && param ? (
+          <Editor key={"shared" + param} me={me} id={param} shared />
         ) : route === "documents" && param ? (
           <Editor key={workspace.id + param} me={me} workspace={workspace} id={param} />
         ) : route === "compose" ? (

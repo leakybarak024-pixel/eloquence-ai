@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { api, type Me, type Workspace } from "../api";
 import { Assistant, type Target } from "../components/Assistant";
 import { Alert, Markdown } from "../components/ui";
+import { ShareDialog } from "../components/ShareDialog";
 
-type Doc = { id: string; title: string; content: string; revision: number };
+type Doc = { id: string; title: string; content: string; revision: number; role?: "viewer" | "editor" };
 type Version = { id: string; title: string; content: string; reason: string; createdAt: string };
 type Status = "saved" | "unsaved" | "saving" | "offline" | "conflict" | "error";
 const LABEL: Record<Status, string> = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", offline: "Offline: kept on this device", conflict: "Conflict", error: "Not saved" };
@@ -17,9 +18,12 @@ const draftStore = {
   },
 };
 
-export function Editor({ me, workspace, id }: { me: Me; workspace: Workspace; id: string }) {
-  const url = `/workspaces/${workspace.id}/documents/${id}`;
-  const readOnly = workspace.role === "viewer";
+/** `shared` opens a document that was shared with you (no workspace needed); otherwise it is a workspace document. */
+export function Editor({ me, workspace, id, shared = false }: { me: Me; workspace?: Workspace; id: string; shared?: boolean }) {
+  const url = shared ? `/shared/${id}` : `/workspaces/${workspace!.id}/documents/${id}`;
+  const [sharedRole, setSharedRole] = useState<"viewer" | "editor">();
+  const [sharing, setSharing] = useState(false);
+  const readOnly = shared ? sharedRole !== "editor" : workspace!.role === "viewer";
   const [doc, setDoc] = useState<{ title: string; content: string }>();
   const [status, setStatus] = useState<Status>("saved");
   const [error, setError] = useState("");
@@ -30,10 +34,12 @@ export function Editor({ me, workspace, id }: { me: Me; workspace: Workspace; id
   const [versions, setVersions] = useState<Version[]>();
   const area = useRef<HTMLTextAreaElement>(null);
   // Mutable save state, so timers never act on stale values.
-  const s = useRef({ title: "", content: "", revision: 0, dirty: false, saving: null as Promise<void> | null, timer: 0, blocked: false });
+  const s = useRef({ title: "", content: "", revision: 0, dirty: false, saving: null as Promise<void> | null, timer: 0, blocked: false, readOnly: true });
 
   function load(d: Doc) {
-    Object.assign(s.current, { title: d.title, content: d.content, revision: d.revision, dirty: false, blocked: false });
+    const locked = shared ? d.role !== "editor" : workspace!.role === "viewer";
+    if (shared) setSharedRole(d.role);
+    Object.assign(s.current, { title: d.title, content: d.content, revision: d.revision, dirty: false, blocked: false, readOnly: locked });
     setDoc({ title: d.title, content: d.content }); setStatus("saved"); setConflict(undefined);
   }
 
@@ -42,7 +48,7 @@ export function Editor({ me, workspace, id }: { me: Me; workspace: Workspace; id
       load(d);
       const draft = draftStore.read(id);
       if (draft && draft.revision === d.revision && (draft.content !== d.content || draft.title !== d.title)) setRecovery(draft);
-    }, (e) => setError(e.message));
+    }, (e) => setError(shared && e.status === 404 ? "This document is not shared with your account. Sign in with the email address it was shared to, or ask the owner for a new link." : e.message));
     const warn = (e: BeforeUnloadEvent) => { if (s.current.dirty) e.preventDefault(); };
     const online = () => void save();
     addEventListener("beforeunload", warn);
@@ -58,7 +64,7 @@ export function Editor({ me, workspace, id }: { me: Me; workspace: Workspace; id
   async function save(checkpoint?: string): Promise<void> {
     const state = s.current;
     while (state.saving) await state.saving;
-    if (readOnly || state.blocked || (!state.dirty && !checkpoint)) return;
+    if (state.readOnly || state.blocked || (!state.dirty && !checkpoint)) return;
     clearTimeout(state.timer);
     const sent = { title: state.title.trim() || "Untitled", content: state.content };
     state.dirty = false;
@@ -165,8 +171,10 @@ export function Editor({ me, workspace, id }: { me: Me; workspace: Workspace; id
           <a href="#/documents">← Documents</a>
           <div className="row wrap">
             <span className={`save ${status}`} role="status">{readOnly ? "View only" : LABEL[status]}</span>
+            {shared && <span className="share-badge">Shared with you</span>}
             <button className="btn" aria-pressed={view === "preview"} onClick={() => setView(view === "write" ? "preview" : "write")}>{view === "write" ? "Preview" : "Edit"}</button>
             {!readOnly && <button className="btn" onClick={() => void save("Saved version")}>Save version</button>}
+            {!shared && !readOnly && <button className="btn primary" onClick={() => setSharing(true)}>Share</button>}
             <a className="btn" href={`/api/v1${url}/export?format=docx`} onClick={() => void save()}>DOCX</a>
             <a className="btn" href={`/api/v1${url}/export?format=md`} onClick={() => void save()}>Markdown</a>
             <button className="btn" onClick={() => { setView("preview"); setTimeout(() => print(), 50); }}>Print / PDF</button>
@@ -211,7 +219,7 @@ export function Editor({ me, workspace, id }: { me: Me; workspace: Workspace; id
           <button className="btn" aria-pressed={panel === "history"} onClick={() => void showHistory()}>History</button>
         </div>
         <div hidden={panel !== "assistant"}>
-          {readOnly ? <p className="muted">Viewers cannot run AI actions.</p> : <Assistant me={me} workspaceId={workspace.id} mode="edit" getTarget={getTarget} />}
+          {shared ? <p className="muted">AI actions are available to workspace members.</p> : readOnly ? <p className="muted">Viewers cannot run AI actions.</p> : <Assistant me={me} workspaceId={workspace!.id} mode="edit" getTarget={getTarget} />}
         </div>
         {panel === "history" && (!versions ? <p className="muted">Loading…</p> : versions.length === 0 ? <p className="muted">No earlier versions yet.</p> :
           versions.map((v) => (
@@ -219,10 +227,11 @@ export function Editor({ me, workspace, id }: { me: Me; workspace: Workspace; id
               <summary>{new Date(v.createdAt).toLocaleString()} · {v.reason}</summary>
               <strong>{v.title}</strong>
               <pre>{v.content}</pre>
-              {!readOnly && <button className="btn" onClick={() => void restore(v)}>Restore this version</button>}
+              {!readOnly && !shared && <button className="btn" onClick={() => void restore(v)}>Restore this version</button>}
             </details>
           )))}
       </aside>
+      {sharing && !shared && <ShareDialog workspaceId={workspace!.id} docId={id} title={doc.title} sender={me.user.name} onClose={() => setSharing(false)} />}
     </main>
   );
 }

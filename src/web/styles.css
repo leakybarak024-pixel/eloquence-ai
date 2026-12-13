@@ -1,5 +1,6 @@
 
 @import "./dashboard.css";
+@import "./share.css";
 
 :root { color-scheme: dark; --bg:#09090d; --surface:#111118; --raised:#191923; --line:#2b2b3a; --text:#eeeef6; --muted:#a3a3b8; --accent:#a78bfa; --accent-strong:#7c3aed; --danger:#fb7185; --ok:#4ade80; --warn:#fbbf24; --r:12px; }
 * { box-sizing: border-box; }
