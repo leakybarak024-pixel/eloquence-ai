@@ -4,3 +4,6 @@ dist/
 *.log
 storage/
 .test-storage/
+
+/eloquence-ai/
+/eloquence-ai-debug.zip
