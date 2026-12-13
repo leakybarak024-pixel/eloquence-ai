@@ -9,5 +9,5 @@ await build({
   define: { "process.env.NODE_ENV": '"production"' },
   outdir: "dist/web", logLevel: "info",
 });
-await build({ entryPoints: { app: "src/web/styles.css" }, minify: true, outdir: "dist/web", logLevel: "info" });
+await build({ entryPoints: { app: "src/web/styles.css" }, bundle: true, minify: true, outdir: "dist/web", logLevel: "info" });
 await cp("src/web/index.html", "dist/web/index.html");

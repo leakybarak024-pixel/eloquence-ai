@@ -29,7 +29,8 @@ You need [Node.js](https://nodejs.org) 22.9 or newer, [Docker Desktop](https://w
    cp .env.example .env        # PowerShell: copy .env.example .env
    ```
 
-3. In `.env`, set `APP_SECRET` (32+ random characters) and `AI_API_KEY`. For local uploads, either set
+3. In `.env`, set `APP_SECRET` (32+ random characters), `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`
+   (the app will not start without them), and `AI_API_KEY` for the AI tools. For local uploads, either set
    `CLAMD_HOST=localhost` or `ALLOW_UNSCANNED_UPLOADS=true`.
 4. Start the database and create the tables:
 

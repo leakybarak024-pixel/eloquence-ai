@@ -1,3 +1,6 @@
+
+@import "./dashboard.css";
+
 :root { color-scheme: dark; --bg:#09090d; --surface:#111118; --raised:#191923; --line:#2b2b3a; --text:#eeeef6; --muted:#a3a3b8; --accent:#a78bfa; --accent-strong:#7c3aed; --danger:#fb7185; --ok:#4ade80; --warn:#fbbf24; --r:12px; }
 * { box-sizing: border-box; }
 body { margin:0; background: radial-gradient(900px 500px at 80% -10%, #2a1a5533, transparent), var(--bg); color:var(--text); font:15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height:100vh; }
@@ -101,3 +104,53 @@ progress { width:100%; accent-color:var(--accent); }
 .prose table { display:block; overflow-x:auto; } .prose h2 { margin-top:1.4em; }
 @media (max-width: 900px) { .side a svg { display:none; } .page.two { gap:1rem; } }
 @media print { .side, .no-print { display:none !important; } }
+
+/* ---- Dashboard shell overrides: keep dashboard layout independent ---- */
+.dashboard-app-shell {
+  grid-template-columns: 204px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 100vh;
+  background: #F4EEF0;
+}
+
+.dashboard-app-shell > .content {
+  min-width: 0;
+  padding: 0;
+}
+
+.dashboard-app-shell > .side {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .dashboard-app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-app-shell > .content {
+    padding: 0;
+  }
+}
+
+/* Dashboard page must not inherit the constrained global .page layout. */
+.dashboard-app-shell .content > .dash-page {
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  margin: 0;
+  padding: 34px clamp(20px, 3.4vw, 54px) 30px;
+}
+
+/* Dashboard page must not inherit the constrained global .page layout. */
+.dashboard-app-shell .content > .dash-page {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 100vh;
+  height: auto;
+  margin: 0;
+  padding: 34px clamp(20px, 3.4vw, 54px) 30px;
+}
+
