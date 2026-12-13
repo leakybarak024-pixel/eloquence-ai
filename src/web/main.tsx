@@ -7,7 +7,7 @@ import { Alert, Form } from "./components/ui";
 import { Auth } from "./pages/Auth";
 import { Compose } from "./pages/Compose";
 import { createDocument, Documents } from "./pages/Documents";
-import { Dashboard } from "./pages/Dashboard";
+import { appearance, Dashboard } from "./pages/Dashboard";
 import { Editor } from "./pages/Editor";
 import { Settings } from "./pages/Settings";
 import { Research } from "./pages/Research";
@@ -78,6 +78,14 @@ function App({ auth }: { auth: AuthState }) {
     }
   }, [me, route]);
 
+  const look = appearance(me?.preferences.dashboard);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = look.dark ? "dark" : "light";
+    root.style.setProperty("--app-accent", look.accent);
+    root.style.setProperty("--app-bg", look.background);
+  }, [look.dark, look.accent, look.background]);
+
   const workspace = me?.workspaces.find((w) => w.id === workspaceId) ?? me?.workspaces[0];
 
   const pick = (id: string) => {
@@ -130,10 +138,8 @@ function App({ auth }: { auth: AuthState }) {
     </a>
   );
 
-  const isDashboard = route === "dashboard" || route === "";
-
   return (
-    <div className={`shell ${isDashboard ? "dashboard-app-shell" : ""} ${me.preferences.dashboard?.sidebarCollapsed ? "sidebar-compact" : ""}`}>
+    <div className={`shell dashboard-app-shell ${me.preferences.dashboard?.sidebarCollapsed ? "sidebar-compact" : ""}`}>
       <a className="skip" href="#content" onClick={(event) => {
         event.preventDefault();
         document.getElementById("content")?.focus();

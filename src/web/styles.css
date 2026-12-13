@@ -154,3 +154,49 @@ progress { width:100%; accent-color:var(--accent); }
   padding: 34px clamp(20px, 3.4vw, 54px) 30px;
 }
 
+/* ---- One theme for every page. main.tsx sets data-theme, --app-accent and --app-bg. ---- */
+@media screen {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: var(--app-bg, #F4EEF0); --surface: #fdfbfc; --raised: #f7eef2; --line: #e7d8e0;
+    --text: #22141C; --muted: #75636e; --danger: #be123c; --ok: #15803d; --warn: #92600a;
+    --accent: color-mix(in srgb, var(--app-accent, #E8318F) 82%, #000);
+    --accent-strong: color-mix(in srgb, var(--app-accent, #E8318F) 92%, #000);
+    --side: rgba(255,255,255,.72); --side-line: rgba(255,255,255,.8);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #22141C; --surface: #2f1e28; --raised: #3f2936; --line: #553b49;
+    --text: #F8ECF3; --muted: #C4AEBB; --danger: #fb7185; --ok: #4ade80; --warn: #fbbf24;
+    --accent: color-mix(in srgb, var(--app-accent, #E8318F) 60%, #fff);
+    --accent-strong: color-mix(in srgb, var(--app-accent, #E8318F) 92%, #000);
+    --side: rgba(62,37,52,.78); --side-line: rgba(255,255,255,.1);
+  }
+  :root { --r: 18px; }
+  body {
+    background:
+      radial-gradient(900px 500px at 85% -10%, color-mix(in srgb, var(--app-accent, #E8318F) 18%, transparent), transparent),
+      var(--bg);
+    background-attachment: fixed;
+  }
+  .card, .result { box-shadow: 0 10px 30px rgba(120,40,80,.08); }
+  .btn, input, select, textarea { border-radius: 11px; }
+  .hero { background: linear-gradient(135deg, var(--raised), var(--surface)); border-color: var(--line); }
+
+  .dashboard-app-shell { background: transparent; }
+  .dashboard-app-shell > .content:not(:has(.dash-page)) { padding: 0 1.5rem; }
+  .dashboard-app-shell .side { background: var(--side); border-color: var(--side-line); }
+  .dashboard-app-shell .brand { color: var(--text); }
+  .dashboard-app-shell .brand span { color: var(--accent); }
+  .dashboard-app-shell .side select { background: var(--surface); color: var(--text); border-color: var(--line); }
+  .dashboard-app-shell .side a { color: var(--muted); }
+  .dashboard-app-shell .side a:hover { background: var(--raised); color: var(--accent); }
+  .dashboard-app-shell .side a[aria-current="page"] { background: var(--surface); color: var(--accent); }
+  .dashboard-app-shell .side a[aria-current="page"] svg { color: var(--accent); }
+  .dashboard-app-shell .side .btn.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
+  .dashboard-app-shell .side-bottom .btn { background: var(--surface); color: var(--text); border-color: var(--line); }
+  .dashboard-app-shell .side-bottom > small, .side-label, .workspace-picker-label > span { color: var(--muted); }
+}
+@media screen and (max-width: 900px) {
+  .dashboard-app-shell > .content:not(:has(.dash-page)) { padding: 0 .9rem; }
+}

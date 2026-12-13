@@ -82,6 +82,16 @@ const widgetNames = [
   ["team", "Workspace team"],
 ] as const;
 
+/** Colours for the whole app, taken from the saved appearance settings. */
+export function appearance(saved: DashboardPreferences = {}) {
+  const theme = saved.theme ?? defaults.theme;
+  const background = saved.background || defaults.background;
+  const dark = theme === "dark" || background === "#22141C" ||
+    (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const accent = accents.find((item) => item.value === saved.accent)?.color ?? "#E8318F";
+  return { dark, accent, background: dark ? "#22141C" : background };
+}
+
 function Icon({ name }: { name: string }) {
   const paths: Record<string, string> = {
     sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1 1-2.5z",
@@ -339,10 +349,7 @@ export function Dashboard({
     );
   }
 
-  const isDark =
-    prefs.theme === "dark" ||
-    (prefs.theme === "system" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const isDark = appearance(prefs).dark;
 
   const accent =
     accents.find((item) => item.value === prefs.accent)?.color ?? "#E8318F";
