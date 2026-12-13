@@ -11,6 +11,8 @@ It is a single TypeScript codebase with two processes, a web server and a backgr
 - **Accounts and teams:** email verification, two-factor sign-in, workspaces, roles and invitations.
 - **Writing Studio:** Markdown editor with autosave and version history. AI edits can be accepted or
   rejected one change at a time, and changes to figures, dates, names or negation are flagged.
+- **Sharing:** share a document with a person by email as view-only or can-edit, or create a link to send
+  through WhatsApp, email or any app. People see documents shared with them under "Shared with me".
 - **Compose:** drafting, templates, vocabulary and creative tools.
 - **Knowledge:** upload PDF, DOCX, TXT or Markdown and ask questions. Keyword and semantic search.
 - **Research:** plans queries, reads pages (respecting robots.txt), and writes a cited report.
