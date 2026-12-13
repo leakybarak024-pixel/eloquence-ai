@@ -9,6 +9,7 @@ import { identityRoutes } from "../modules/identity/routes";
 import { workspaceRoutes } from "../modules/workspaces/routes";
 import { writingRoutes } from "../modules/writing/routes";
 import { aiRoutes } from "../modules/writing/ai-routes";
+import { sharingRoutes } from "../modules/sharing/routes";
 import { billingRoutes } from "../modules/billing/routes";
 import { documentRoutes } from "../modules/documents/routes";
 import { researchRoutes } from "../modules/research/routes";
@@ -29,6 +30,7 @@ export function createApp(deps: Deps, gateway: Gateway, webDir: URL) {
   identityRoutes(router, deps);
   workspaceRoutes(router, deps);
   writingRoutes(router, deps);
+  sharingRoutes(router, deps);
   aiRoutes(router, deps, gateway);
   billingRoutes(router, deps);
   documentRoutes(router, deps, gateway);
