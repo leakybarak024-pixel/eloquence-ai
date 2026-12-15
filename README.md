@@ -88,7 +88,7 @@ whole server, so keep the passwords the same as in your `.env`.
 | Semantic search | `EMBEDDING_API_KEY`, `EMBEDDING_MODEL` |
 | Scanned PDFs | `OCR_PROVIDER=model` |
 | Payments | `PAYSTACK_SECRET_KEY`, plan codes and prices |
-| Email | `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM` |
+| Email | `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`; or `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` |
 | File storage | `STORAGE_DRIVER=s3` and the `S3_*` values |
 
 Features without a key are switched off. See `.env.example` for every setting.

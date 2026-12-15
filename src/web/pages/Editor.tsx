@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type Me, type Workspace } from "../api";
 import { Assistant, type Target } from "../components/Assistant";
-import { Alert, Markdown } from "../components/ui";
+import { Alert, Markdown, usePolling } from "../components/ui";
 import { ShareDialog } from "../components/ShareDialog";
 
 type Doc = { id: string; title: string; content: string; revision: number; role?: "viewer" | "editor" };
@@ -60,6 +60,15 @@ export function Editor({ me, workspace, id, shared = false }: { me: Me; workspac
       void save();
     };
   }, []);
+
+  // The owner can change your access while the page is open; pick that up (and live changes for viewers) without a reload.
+  usePolling(shared, () => {
+    const state = s.current;
+    if (state.dirty || state.saving) return;
+    api<Doc>(url).then((d) => {
+      if ((d.role !== "editor") !== state.readOnly || (state.readOnly && d.revision !== state.revision)) load(d);
+    }, () => undefined);
+  }, 10_000);
 
   async function save(checkpoint?: string): Promise<void> {
     const state = s.current;

@@ -58,7 +58,8 @@ export function sharingRoutes(router: Router, deps: Deps) {
     });
 
     // The share exists even if the email fails, so say so and let the sender use a link instead.
-    let emailed = true;
+    // Console mode (development) prints the email instead of sending it, so it must not claim it was delivered.
+    let emailed = deps.config.EMAIL_PROVIDER !== "console" || deps.config.NODE_ENV === "test";
     try {
       await deps.mail({
         to: input.email,

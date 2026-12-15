@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, type Workspace } from "../api";
-import { Alert, useLoad } from "../components/ui";
+import { Alert, useLoad, usePolling } from "../components/ui";
 
 export async function createDocument(workspaceId: string, title = "Untitled", content = "") {
   const doc = await api<{ id: string }>(`/workspaces/${workspaceId}/documents`, "POST", { title, content });
@@ -17,6 +17,7 @@ export function Documents({ workspace }: { workspace: Workspace }) {
   const list = useLoad<{ documents: { id: string; title: string; preview: string; updatedAt: string }[]; hasMore: boolean }>(
     () => api(`${base}?q=${encodeURIComponent(search)}&offset=${offset}`), [search, offset]);
   const shared = useLoad<{ documents: SharedDoc[] }>(() => api("/shared"), []);
+  usePolling(true, shared.reload, 15_000); // new shares and access changes appear without a page reload
   const needle = search.trim().toLowerCase();
   const sharedDocs = (shared.data?.documents ?? []).filter((d) => !needle || d.title.toLowerCase().includes(needle) || d.preview.toLowerCase().includes(needle));
   const canEdit = workspace.role !== "viewer";
