@@ -44,9 +44,13 @@ const schema = z.object({
   OUTBOX_WEBHOOK_URL: z.string().default(""),
   OUTBOX_WEBHOOK_SECRET: z.string().default(""),
   METRICS_TOKEN: z.string().default(""),
-  EMAIL_PROVIDER: z.enum(["console", "resend"]).default("console"),
+  EMAIL_PROVIDER: z.enum(["console", "resend", "smtp"]).default("console"),
   RESEND_API_KEY: z.string().default(""),
   EMAIL_FROM: z.string().default(""),
+  SMTP_HOST: z.string().default(""),
+  SMTP_PORT: z.coerce.number().int().default(465),
+  SMTP_USER: z.string().default(""),
+  SMTP_PASSWORD: z.string().default(""),
 });
 
 export type Config = z.infer<typeof schema>;
@@ -59,6 +63,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const c = parsed.data;
   if (c.EMAIL_PROVIDER === "resend" && (!c.RESEND_API_KEY || !c.EMAIL_FROM)) {
     throw new Error("EMAIL_PROVIDER=resend requires RESEND_API_KEY and EMAIL_FROM");
+  }
+  if (c.EMAIL_PROVIDER === "smtp" && !(c.SMTP_HOST && c.SMTP_USER && c.SMTP_PASSWORD)) {
+    throw new Error("EMAIL_PROVIDER=smtp requires SMTP_HOST, SMTP_USER and SMTP_PASSWORD");
   }
   if (c.STORAGE_DRIVER === "s3" && !(c.S3_ENDPOINT && c.S3_BUCKET && c.S3_ACCESS_KEY_ID && c.S3_SECRET_ACCESS_KEY)) {
     throw new Error("STORAGE_DRIVER=s3 requires S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY");

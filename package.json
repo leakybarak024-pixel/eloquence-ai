@@ -21,6 +21,7 @@
     "docx": "9.8.1",
     "dompurify": "3.5.1",
     "marked": "18.0.10",
+    "nodemailer": "^10.6.7",
     "pg": "^8.13.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -29,6 +30,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.11.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
